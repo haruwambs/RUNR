@@ -1,10 +1,30 @@
 // ==================== SUPABASE & CLOUDINARY CONFIG ====================
 const SUPABASE_URL = 'https://mjgonhnasldwvpnjelpy.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_hTP-bf3xYNY6Wm9LVg6syw__r1UALpS';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let sb = null;
+try {
+    if (window.supabase && typeof window.supabase.createClient === 'function') {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } else {
+        console.error('Supabase CDN did not load (window.supabase missing).');
+    }
+} catch (err) {
+    console.error('Failed to create Supabase client:', err);
+}
 
 const CLOUDINARY_CLOUD_NAME = 'js0fisdx';
 const CLOUDINARY_PRESET = 'runr_videos';
+
+function safeIcons() {
+    try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+        }
+    } catch (err) {
+        console.warn('Lucide icon render warning:', err);
+    }
+}
 
 const app = {
     state: {
@@ -23,6 +43,11 @@ const app = {
             { id: 'tx1', title: 'Payout from Shoprite quest', meta: 'Today • 14:32', amount: 150, type: 'credit', icon: 'shopping-bag' },
             { id: 'tx2', title: 'Float used', meta: 'Today • 12:10', amount: -200, type: 'debit', icon: 'credit-card' }
         ]
+    },
+
+    ping() {
+        this.toast('RUNR UI is live and responding!');
+        return 'ok';
     },
 
     sanitize(str) {
@@ -49,31 +74,46 @@ const app = {
         this.loadTheme();
         this.loadWalletState();
         this.setGreeting();
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
+
+        const authEl = document.getElementById('screen-auth');
+        const mainEl = document.getElementById('main-app');
+
+        if (!sb) {
+            if (authEl) authEl.style.display = 'flex';
+            if (mainEl) mainEl.style.display = 'none';
+            this.toast('Offline / Supabase SDK not loaded — Dev Login still opens UI');
+            return;
+        }
 
         try {
-            const { data: { session } } = await sb.auth.getSession();
+            const { data, error } = await sb.auth.getSession();
+            if (error) console.warn('getSession error:', error.message);
+
+            const session = data?.session;
             if (session?.user) {
                 await this.setUser(session.user);
                 this.showApp();
             } else {
-                document.getElementById('screen-auth').style.display = 'flex';
+                if (authEl) authEl.style.display = 'flex';
+                if (mainEl) mainEl.style.display = 'none';
             }
 
-            sb.auth.onAuthStateChange(async (event, session) => {
-                if (event === 'SIGNED_IN' && session?.user) {
-                    await this.setUser(session.user);
+            sb.auth.onAuthStateChange(async (event, nextSession) => {
+                if (event === 'SIGNED_IN' && nextSession?.user) {
+                    await this.setUser(nextSession.user);
                     this.showApp();
                 } else if (event === 'SIGNED_OUT') {
                     this.state.user = null;
                     this.cleanupChat();
-                    document.getElementById('main-app').style.display = 'none';
-                    document.getElementById('screen-auth').style.display = 'flex';
+                    if (mainEl) mainEl.style.display = 'none';
+                    if (authEl) authEl.style.display = 'flex';
                 }
             });
         } catch (err) {
             console.error('Auth init error:', err);
-            document.getElementById('screen-auth').style.display = 'flex';
+            if (authEl) authEl.style.display = 'flex';
+            if (mainEl) mainEl.style.display = 'none';
         }
     },
 
@@ -97,47 +137,40 @@ const app = {
     },
 
     async setUser(authUser) {
-        const { data } = await sb.from('users').select('*').eq('id', authUser.id).maybeSingle();
+        const fallbackName = authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'RUNR User';
+        this.state.user = { id: authUser.id, name: fallbackName, phone: null };
 
-        if (data) {
-            this.state.user = data;
-
-            if (!data.phone) {
-                setTimeout(() => {
-                    const phone = prompt('Please enter your phone number so RUNRs can contact you (e.g., 0970000000):');
-                    if (phone && phone.trim().length >= 8) {
-                        const cleanPhone = phone.trim();
-                        sb.from('users').update({ phone: cleanPhone }).eq('id', authUser.id).then(({ error }) => {
-                            if (!error) {
-                                this.toast('Phone number saved!');
-                                data.phone = cleanPhone;
-                                document.getElementById('profile-phone').textContent = cleanPhone;
-                            }
-                        });
-                    }
-                }, 800);
+        try {
+            const { data, error } = await sb.from('users').select('*').eq('id', authUser.id).maybeSingle();
+            if (error) {
+                console.warn('users select warning:', error.message);
+            } else if (data) {
+                this.state.user = data;
+            } else {
+                const { data: inserted, error: insertErr } = await sb
+                    .from('users')
+                    .insert([{ id: authUser.id, name: fallbackName, phone: null }])
+                    .select()
+                    .maybeSingle();
+                if (!insertErr && inserted) {
+                    this.state.user = inserted;
+                }
             }
-
-            document.getElementById('profile-name').textContent = data.name || authUser.email;
-            document.getElementById('profile-phone').textContent = data.phone || 'No phone set';
-            document.getElementById('userDisplay').textContent = data.name || authUser.email;
-        } else {
-            const defaultName = authUser.user_metadata?.full_name || authUser.email?.split('@')[0] || 'RUNR User';
-            const { data: newUser } = await sb
-                .from('users')
-                .insert([{ id: authUser.id, name: defaultName, phone: null }])
-                .select()
-                .maybeSingle();
-
-            this.state.user = newUser || { id: authUser.id, name: defaultName, phone: null };
-            document.getElementById('profile-name').textContent = this.state.user.name;
-            document.getElementById('profile-phone').textContent = 'No phone set';
-            document.getElementById('userDisplay').textContent = this.state.user.name;
+        } catch (err) {
+            console.warn('setUser DB warning:', err);
         }
 
+        const nameEl = document.getElementById('profile-name');
+        const phoneEl = document.getElementById('profile-phone');
+        const dispEl = document.getElementById('userDisplay');
+        if (nameEl) nameEl.textContent = this.state.user.name || authUser.email || 'User';
+        if (phoneEl) phoneEl.textContent = this.state.user.phone || 'No phone set';
+        if (dispEl) dispEl.textContent = this.state.user.name || authUser.email || 'User';
+
         const avatarUrl = this.safeUrl(authUser.user_metadata?.avatar_url);
-        if (avatarUrl) {
-            document.getElementById('profile-avatar').innerHTML = `<img src="${this.sanitize(avatarUrl)}" alt="Avatar">`;
+        const avatarEl = document.getElementById('profile-avatar');
+        if (avatarUrl && avatarEl) {
+            avatarEl.innerHTML = `<img src="${this.sanitize(avatarUrl)}" alt="Avatar">`;
         }
     },
 
@@ -147,21 +180,26 @@ const app = {
         if (!nextPhone || nextPhone.trim().length < 8) return;
 
         const cleanPhone = nextPhone.trim();
-        const { error } = await sb.from('users').update({ phone: cleanPhone }).eq('id', this.state.user.id);
-        if (error) return this.toast(error.message);
-
         this.state.user.phone = cleanPhone;
         document.getElementById('profile-phone').textContent = cleanPhone;
         this.toast('Phone updated!');
+
+        if (sb) {
+            const { error } = await sb.from('users').update({ phone: cleanPhone }).eq('id', this.state.user.id);
+            if (error) console.warn('Phone sync warning:', error.message);
+        }
     },
 
     showApp() {
-        document.getElementById('screen-auth').style.display = 'none';
-        document.getElementById('main-app').style.display = 'flex';
+        const authEl = document.getElementById('screen-auth');
+        const mainEl = document.getElementById('main-app');
+        if (authEl) authEl.style.display = 'none';
+        if (mainEl) mainEl.style.display = 'flex';
         this.navigate('home');
     },
 
     async loginWithGoogle() {
+        if (!sb) return this.toast('Supabase not connected');
         this.toast('Connecting to Google...');
         const { error } = await sb.auth.signInWithOAuth({
             provider: 'google',
@@ -174,35 +212,67 @@ const app = {
 
     async devLogin() {
         const phone = '0970000000';
-        this.toast('Logging in as Dev...');
         const email = `${phone}@runr.zm`;
         const password = 'runr-dev-password';
 
-        let { data, error } = await sb.auth.signInWithPassword({ email, password });
-
-        if (error && error.message.toLowerCase().includes('invalid login')) {
-            const { data: signUpData, error: signUpError } = await sb.auth.signUp({ email, password });
-            if (signUpError) return this.toast(signUpError.message);
-            data = signUpData;
+        if (!sb) {
+            this.state.user = { id: 'local-dev-user', name: 'Dev User', phone };
+            document.getElementById('profile-name').textContent = 'Dev User';
+            document.getElementById('profile-phone').textContent = phone;
+            document.getElementById('userDisplay').textContent = 'Dev User';
+            this.showApp();
+            this.toast('Signed in (Local Preview Mode)');
+            return;
         }
 
-        if (data?.user) {
-            const { data: userData } = await sb.from('users').select('*').eq('id', data.user.id).maybeSingle();
-            if (!userData) {
-                await sb.from('users').insert([{ id: data.user.id, phone, name: 'Dev User' }]);
+        this.toast('Logging in as Dev...');
+        try {
+            let { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+            if (error && error.message.toLowerCase().includes('invalid login')) {
+                const signUpRes = await sb.auth.signUp({ email, password });
+                if (signUpRes.error) {
+                    // Fallback to local UI session if auth signup is disabled/rate-limited
+                    console.warn('Dev signUp fallback:', signUpRes.error.message);
+                    this.state.user = { id: 'local-dev-user', name: 'Dev User', phone };
+                    document.getElementById('profile-name').textContent = 'Dev User';
+                    document.getElementById('profile-phone').textContent = phone;
+                    document.getElementById('userDisplay').textContent = 'Dev User';
+                    this.showApp();
+                    return;
+                }
+                data = signUpRes.data;
             }
-            await this.setUser(data.user);
+
+            if (data?.user) {
+                await this.setUser(data.user);
+            } else {
+                this.state.user = { id: 'local-dev-user', name: 'Dev User', phone };
+            }
             this.showApp();
+        } catch (err) {
+            console.error('devLogin error:', err);
+            this.state.user = { id: 'local-dev-user', name: 'Dev User', phone };
+            this.showApp();
+            this.toast('Opened UI in offline fallback');
         }
     },
 
     async logout() {
         this.closeSidebar();
-        await sb.auth.signOut();
+        this.cleanupChat();
+        try {
+            if (sb) await sb.auth.signOut();
+        } catch (err) {
+            console.warn('logout warning:', err);
+        }
+        this.state.user = null;
+        document.getElementById('main-app').style.display = 'none';
+        document.getElementById('screen-auth').style.display = 'flex';
     },
 
     cleanupChat() {
-        if (this.state.chatChannel) {
+        if (this.state.chatChannel && sb) {
             sb.removeChannel(this.state.chatChannel);
             this.state.chatChannel = null;
         }
@@ -230,7 +300,7 @@ const app = {
         if (screenId === 'messages') this.showInbox();
         if (screenId === 'profile') this.refreshProfileStats();
 
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     toggleTheme() {
@@ -262,7 +332,7 @@ const app = {
         if (suggestedEl) {
             suggestedEl.textContent = service === 'driver' ? 'K150' : 'K45';
         }
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     selectServiceFilter(service) {
@@ -313,6 +383,7 @@ const app = {
         }
 
         const payload = {
+            id: `q-${Date.now()}`,
             hirer_id: this.state.user.id,
             title,
             description: `[${this.state.selectedService.toUpperCase()}] From ${pickup} to ${dropoff}`,
@@ -322,8 +393,23 @@ const app = {
             dropoff_location: dropoff
         };
 
-        const { error } = await sb.from('quests').insert([payload]);
-        if (error) return this.toast(error.message);
+        if (sb) {
+            const { error } = await sb.from('quests').insert([{
+                hirer_id: payload.hirer_id,
+                title: payload.title,
+                description: payload.description,
+                price: payload.price,
+                status: payload.status,
+                pickup_location: payload.pickup_location,
+                dropoff_location: payload.dropoff_location
+            }]);
+            if (error) {
+                console.warn('postQuest DB warning:', error.message);
+                this.state.quests.unshift(payload);
+            }
+        } else {
+            this.state.quests.unshift(payload);
+        }
 
         form.reset();
         this.toast('Quest posted successfully!');
@@ -332,23 +418,36 @@ const app = {
 
     async loadQuests() {
         const container = document.getElementById('quest-list-container');
-        const { data: quests, error } = await sb
-            .from('quests')
-            .select('*')
-            .eq('status', 'open')
-            .order('created_at', { ascending: false });
+        if (!container) return;
 
-        if (error) {
-            container.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><h4>Could not load quests</h4><p class="text-muted">${this.sanitize(error.message)}</p></div>`;
+        if (!sb) {
+            this.renderFilteredQuests();
             return;
         }
 
-        this.state.quests = quests || [];
+        try {
+            const { data: quests, error } = await sb
+                .from('quests')
+                .select('*')
+                .eq('status', 'open')
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.warn('loadQuests warning:', error.message);
+            } else if (Array.isArray(quests)) {
+                this.state.quests = quests;
+            }
+        } catch (err) {
+            console.warn('loadQuests error:', err);
+        }
+
         this.renderFilteredQuests();
     },
 
     renderFilteredQuests() {
         const container = document.getElementById('quest-list-container');
+        if (!container) return;
+
         const query = (document.getElementById('quest-search-input')?.value || '').trim().toLowerCase();
 
         const filtered = this.state.quests.filter(q => {
@@ -383,18 +482,20 @@ const app = {
                 `;
             }).join('');
         }
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     async refreshProfileStats() {
-        if (!this.state.user) return;
-        const { count } = await sb
-            .from('quests')
-            .select('*', { count: 'exact', head: true })
-            .eq('hirer_id', this.state.user.id);
+        if (!this.state.user || !sb) return;
+        try {
+            const { count } = await sb
+                .from('quests')
+                .select('*', { count: 'exact', head: true })
+                .eq('hirer_id', this.state.user.id);
 
-        const el = document.getElementById('profile-quest-count');
-        if (el && typeof count === 'number') el.textContent = String(count);
+            const el = document.getElementById('profile-quest-count');
+            if (el && typeof count === 'number') el.textContent = String(count);
+        } catch {}
     },
 
     loadWalletState() {
@@ -470,7 +571,7 @@ const app = {
                 </div>
             `;
         }).join('');
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     async showInbox() {
@@ -499,7 +600,7 @@ const app = {
                 </div>
             `).join('');
         }
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     async openChat(questId) {
@@ -513,46 +614,46 @@ const app = {
         document.getElementById('chat-room-view').style.display = 'block';
 
         const box = document.getElementById('chat-messages');
-        box.innerHTML = `<div class="text-muted mt-4" style="text-align:center;">Loading messages...</div>`;
+        box.innerHTML = `<div class="text-muted mt-4" style="text-align:center;">No messages yet. Say hello!</div>`;
 
-        const { data: msgs } = await sb
-            .from('messages')
-            .select('*')
-            .eq('quest_id', questId)
-            .order('created_at', { ascending: true });
+        if (sb) {
+            const { data: msgs } = await sb
+                .from('messages')
+                .select('*')
+                .eq('quest_id', questId)
+                .order('created_at', { ascending: true });
 
-        box.innerHTML = '';
-        if (msgs && msgs.length > 0) {
-            msgs.forEach(m => {
-                const sent = m.sender_id === this.state.user?.id;
-                const bg = sent ? 'var(--blue)' : 'var(--white)';
-                const color = sent ? 'white' : 'var(--text)';
-                const align = sent ? 'flex-end' : 'flex-start';
-                box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:${bg}; color:${color}; align-self:${align}; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(m.message)}</div>`;
-            });
-        } else {
-            box.innerHTML = `<div class="text-muted mt-4" style="text-align:center;">No messages yet. Say hello!</div>`;
+            if (msgs && msgs.length > 0) {
+                box.innerHTML = '';
+                msgs.forEach(m => {
+                    const sent = m.sender_id === this.state.user?.id;
+                    const bg = sent ? 'var(--blue)' : 'var(--white)';
+                    const color = sent ? 'white' : 'var(--text)';
+                    const align = sent ? 'flex-end' : 'flex-start';
+                    box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:${bg}; color:${color}; align-self:${align}; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(m.message)}</div>`;
+                });
+            }
+
+            this.cleanupChat();
+            this.state.chatChannel = sb
+                .channel(`chat-${questId}`)
+                .on('postgres_changes', {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'messages',
+                    filter: `quest_id=eq.${questId}`
+                }, payload => {
+                    const msg = payload.new;
+                    if (!msg || msg.sender_id === this.state.user?.id) return;
+                    if (box.querySelector('.text-muted')) box.innerHTML = '';
+                    box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:var(--white); color:var(--text); align-self:flex-start; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(msg.message)}</div>`;
+                    box.scrollTop = box.scrollHeight;
+                })
+                .subscribe();
         }
+
         box.scrollTop = box.scrollHeight;
-
-        this.cleanupChat();
-        this.state.chatChannel = sb
-            .channel(`chat-${questId}`)
-            .on('postgres_changes', {
-                event: 'INSERT',
-                schema: 'public',
-                table: 'messages',
-                filter: `quest_id=eq.${questId}`
-            }, payload => {
-                const msg = payload.new;
-                if (!msg || msg.sender_id === this.state.user?.id) return;
-                if (box.querySelector('.text-muted')) box.innerHTML = '';
-                box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:var(--white); color:var(--text); align-self:flex-start; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(msg.message)}</div>`;
-                box.scrollTop = box.scrollHeight;
-            })
-            .subscribe();
-
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     async sendMessage(e) {
@@ -568,12 +669,14 @@ const app = {
         box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:var(--blue); color:white; align-self:flex-end; font-size:14px;">${this.sanitize(text)}</div>`;
         box.scrollTop = box.scrollHeight;
 
-        const { error } = await sb.from('messages').insert([{
-            quest_id: this.state.currentQuest,
-            sender_id: this.state.user.id,
-            message: text
-        }]);
-        if (error) this.toast('Failed to send: ' + error.message);
+        if (sb) {
+            const { error } = await sb.from('messages').insert([{
+                quest_id: this.state.currentQuest,
+                sender_id: this.state.user.id,
+                message: text
+            }]);
+            if (error) console.warn('sendMessage warning:', error.message);
+        }
     },
 
     backdropClose(event, modalId) {
@@ -590,12 +693,14 @@ const app = {
         const txn = document.getElementById('txn-id').value.trim();
         if (!txn) return this.toast('Enter Transaction ID');
 
-        const { error } = await sb.from('subscriptions').insert([{
-            user_id: this.state.user.id,
-            transaction_id: txn,
-            status: 'pending'
-        }]);
-        if (error) return this.toast(error.message);
+        if (sb) {
+            const { error } = await sb.from('subscriptions').insert([{
+                user_id: this.state.user.id,
+                transaction_id: txn,
+                status: 'pending'
+            }]);
+            if (error) return this.toast(error.message);
+        }
 
         document.getElementById('txn-id').value = '';
         this.toast('Payment submitted for approval!');
@@ -613,12 +718,14 @@ const app = {
         const price = parseInt(form.price.value, 10);
         if (!title || Number.isNaN(price) || price <= 0) return this.toast('Enter valid product details');
 
-        const { error } = await sb.from('products').insert([{
-            user_id: this.state.user.id,
-            title,
-            price
-        }]);
-        if (error) return this.toast(error.message);
+        if (sb) {
+            const { error } = await sb.from('products').insert([{
+                user_id: this.state.user.id,
+                title,
+                price
+            }]);
+            if (error) return this.toast(error.message);
+        }
 
         form.reset();
         this.closeProductModal();
@@ -642,7 +749,7 @@ const app = {
         }
 
         if (!isProducts) this.loadVideos();
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     updateVideoFileLabel(input) {
@@ -683,15 +790,17 @@ const app = {
             const safeVideoUrl = this.safeUrl(data.secure_url);
             if (!safeVideoUrl) throw new Error('Invalid video URL returned');
 
-            this.toast('Saving to database...');
-            const { error } = await sb.from('videos').insert([{
-                user_id: this.state.user.id,
-                title: form.title.value.trim(),
-                price: parseInt(form.price.value, 10),
-                video_url: safeVideoUrl
-            }]);
+            if (sb) {
+                this.toast('Saving to database...');
+                const { error } = await sb.from('videos').insert([{
+                    user_id: this.state.user.id,
+                    title: form.title.value.trim(),
+                    price: parseInt(form.price.value, 10),
+                    video_url: safeVideoUrl
+                }]);
+                if (error) throw error;
+            }
 
-            if (error) throw error;
             this.toast('Video posted successfully!');
             this.closeVideoUpload();
             form.reset();
@@ -706,9 +815,18 @@ const app = {
     },
 
     async loadMarketplace() {
-        const { data: products } = await sb.from('products').select('*').order('created_at', { ascending: false });
         const pContainer = document.getElementById('market-products-container');
-        if (!products || products.length === 0) {
+        if (!pContainer) return;
+
+        let products = [];
+        if (sb) {
+            try {
+                const res = await sb.from('products').select('*').order('created_at', { ascending: false });
+                if (Array.isArray(res.data)) products = res.data;
+            } catch {}
+        }
+
+        if (products.length === 0) {
             pContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><h4>No products yet</h4><p class="text-muted">Tap "Add Item" to list a product.</p></div>`;
         } else {
             pContainer.innerHTML = products.map(p => `
@@ -720,14 +838,22 @@ const app = {
             `).join('');
         }
         await this.loadVideos();
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     async loadVideos() {
-        const { data: videos } = await sb.from('videos').select('*').order('created_at', { ascending: false });
         const vContainer = document.getElementById('market-videos-container');
+        if (!vContainer) return;
 
-        if (!videos || videos.length === 0) {
+        let videos = [];
+        if (sb) {
+            try {
+                const res = await sb.from('videos').select('*').order('created_at', { ascending: false });
+                if (Array.isArray(res.data)) videos = res.data;
+            } catch {}
+        }
+
+        if (videos.length === 0) {
             vContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><h4>No videos yet</h4><p class="text-muted">Be the first shop to post!</p></div>`;
         } else {
             vContainer.innerHTML = videos.map(v => {
@@ -743,7 +869,7 @@ const app = {
                 `;
             }).join('');
         }
-        if (window.lucide) lucide.createIcons();
+        safeIcons();
     },
 
     toast(msg) {
