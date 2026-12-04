@@ -1,4 +1,4 @@
-// ==================== SECURITY & CONFIG ====================
+// ==================== SUPABASE CONFIG ==================== 
 const SUPABASE_URL = 'https://mjgonhnasldwvpnjelpy.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_hTP-bf3xYNY6Wm9LVg6syw__r1UALpS';
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -23,7 +23,7 @@ const app = {
             await this.setUser(session.user);
             this.showApp();
         } else {
-            document.getElementById('screen-auth').classList.add('active');
+            document.getElementById('screen-auth').style.display = 'flex';
         }
 
         supabase.auth.onAuthStateChange(async (event, session) => {
@@ -33,46 +33,89 @@ const app = {
             } else if (event === 'SIGNED_OUT') {
                 this.state.user = null;
                 document.getElementById('main-app').style.display = 'none';
-                document.getElementById('screen-auth').classList.add('active');
+                document.getElementById('screen-auth').style.display = 'flex';
             }
         });
     },
 
     async setUser(authUser) {
         const { data } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+        
         if (data) {
             this.state.user = data;
-            document.getElementById('profile-name').textContent = data.name || 'RUNR User';
-            document.getElementById('profile-phone').textContent = data.phone || authUser.phone;
+            
+            // If they logged in with Google but haven't set a phone number yet
+            if (!data.phone) {
+                setTimeout(() => {
+                    const phone = prompt("Please enter your phone number so RUNRs can contact you (e.g., 0970000000):");
+                    if (phone && phone.length > 8) {
+                        supabase.from('users').update({ phone: phone }).eq('id', authUser.id).then(() => {
+                            this.toast('Phone number saved!');
+                            data.phone = phone;
+                            document.getElementById('profile-phone').textContent = phone;
+                        });
+                    }
+                }, 1000);
+            }
+            
+            // Update UI
+            document.getElementById('profile-name').textContent = data.name || authUser.email;
+            document.getElementById('profile-phone').textContent = data.phone || 'No phone set';
+            document.getElementById('userDisplay').textContent = data.name || authUser.email;
+            
+            // Set Google Profile Picture if available
+            if (authUser.user_metadata?.avatar_url) {
+                document.getElementById('profile-avatar').innerHTML = `<img src="${authUser.user_metadata.avatar_url}" alt="Avatar">`;
+            }
+            
+        } else {
+            // Create new user record for first-time Google login
+            const { data: newUser } = await supabase.from('users').insert([{ 
+                id: authUser.id, 
+                name: authUser.user_metadata?.full_name || authUser.email.split('@')[0],
+                phone: null // They will be prompted to add it
+            }]).select().single();
+            
+            if (newUser) {
+                this.state.user = newUser;
+                document.getElementById('profile-name').textContent = newUser.name;
+                document.getElementById('userDisplay').textContent = newUser.name;
+            }
         }
     },
 
     showApp() {
-        document.getElementById('screen-auth').classList.remove('active');
+        document.getElementById('screen-auth').style.display = 'none';
         document.getElementById('main-app').style.display = 'flex';
         this.navigate('home');
     },
 
+    async loginWithGoogle() {
+        this.toast('Connecting to Google...');
+        const { error } = await supabase.auth.signInWithOAuth({
+            provider: 'google',
+            options: {
+                redirectTo: window.location.origin + window.location.pathname
+            }
+        });
+        if (error) this.toast('Google login failed: ' + error.message);
+    },
+
     async devLogin() {
-        // Simulates a login for testing without SMS
-        const phone = document.getElementById('auth-phone').value || '0970000000';
+        const phone = '0970000000';
         this.toast('Logging in as Dev...');
-        
-        // Try to sign up/sign in with a test email/password
-        const email = `${phone.replace(/\s/g, '')}@runr.zm`;
+        const email = `${phone}@runr.zm`;
         const password = 'runr-dev-password';
         
         let { data, error } = await supabase.auth.signInWithPassword({ email, password });
         
         if (error && error.message.includes('Invalid login')) {
-            // Create account if doesn't exist
             const { data: signUpData, error: signUpError } = await supabase.auth.signUp({ email, password });
             if (signUpError) return this.toast(signUpError.message);
             data = signUpData;
         }
         
         if (data?.user) {
-            // Ensure user exists in public table
             const { data: userData } = await supabase.from('users').select('*').eq('id', data.user.id).single();
             if (!userData) {
                 await supabase.from('users').insert([{ id: data.user.id, phone: phone, name: 'Dev User' }]);
@@ -82,42 +125,24 @@ const app = {
         }
     },
 
-    async sendOTP() {
-        const phone = document.getElementById('auth-phone').value.replace(/\s/g, '');
-        if (phone.length < 9) return this.toast('Enter a valid phone number');
-        
-        this.toast('Sending SMS...');
-        const { error } = await supabase.auth.signInWithOtp({ phone: `+260${phone}` });
-        if (error) return this.toast(error.message);
-
-        const otp = prompt('Enter the 6-digit OTP sent to your phone:');
-        if (otp) {
-            const { error: vError } = await supabase.auth.verifyOtp({ phone: `+260${phone}`, token: otp, type: 'sms' });
-            if (vError) this.toast(vError.message);
-        }
-    },
-
     async logout() {
         await supabase.auth.signOut();
-        location.reload();
     },
 
     navigate(screenId) {
-        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
-        const target = document.getElementById(`screen-${screenId}`);
+        document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+        const target = document.getElementById(screenId);
         if (target) target.classList.add('active');
 
-        // Update sidebar active state
         document.querySelectorAll('.sidebar-nav button').forEach(el => el.classList.remove('active'));
         const sideNav = document.getElementById(`side-${screenId}`);
         if (sideNav) sideNav.classList.add('active');
 
-        // Update mobile nav active state
         document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
         const mobileNav = document.getElementById(`nav-${screenId}`);
         if (mobileNav) mobileNav.classList.add('active');
 
-        if (screenId !== 'questDetails' && this.state.chatChannel) {
+        if (screenId !== 'messages' && this.state.chatChannel) {
             supabase.removeChannel(this.state.chatChannel);
             this.state.chatChannel = null;
         }
@@ -181,7 +206,7 @@ const app = {
         const { data: quests } = await supabase.from('quests').select('*').eq('status', 'open').order('created_at', { ascending: false });
         
         if (!quests || quests.length === 0) {
-            container.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;"><i data-lucide="clipboard-list"></i><h4>No active quests</h4><p>Be the first to post one!</p></div>`;
+            container.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><i data-lucide="clipboard-list"></i><h4>No active quests</h4><p>Be the first to post one!</p></div>`;
         } else {
             container.innerHTML = quests.map(q => `
                 <div class="quest-item" onclick="app.openChat('${q.id}')">
@@ -196,8 +221,22 @@ const app = {
 
     async openChat(questId) {
         this.state.currentQuest = questId;
-        this.navigate('questDetails');
+        this.navigate('messages');
         
+        document.getElementById('messages').innerHTML = `
+            <header class="page-header">
+                <button class="icon-btn" onclick="app.navigate('home')"><i data-lucide="chevron-left"></i></button>
+                <h1>Quest Chat</h1>
+            </header>
+            <div class="wallet-card" style="padding:0; max-width:600px; overflow:hidden;">
+                <div id="chat-messages" style="height:400px; padding:16px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; background:var(--bg);"></div>
+                <form class="chat-input" onsubmit="app.sendMessage(event)" style="display:flex; gap:8px; padding:12px; border-top:1px solid var(--border);">
+                    <input type="text" id="chat-input-field" placeholder="Type a message..." style="flex:1; padding:12px 16px; border-radius:20px; border:1px solid var(--border); outline:none;">
+                    <button type="submit" class="btn-primary" style="padding:12px; border-radius:50%; width:44px;"><i data-lucide="send"></i></button>
+                </form>
+            </div>
+        `;
+
         const box = document.getElementById('chat-messages');
         box.innerHTML = `<div class="text-muted text-center mt-4">Loading messages...</div>`;
 
@@ -206,7 +245,10 @@ const app = {
         if (msgs && msgs.length > 0) {
             msgs.forEach(m => {
                 const cls = m.sender_id === this.state.user?.id ? 'sent' : 'received';
-                box.innerHTML += `<div class="msg ${cls}">${this.sanitize(m.message)}</div>`;
+                const bg = cls === 'sent' ? 'var(--blue)' : 'var(--white)';
+                const color = cls === 'sent' ? 'white' : 'var(--text)';
+                const align = cls === 'sent' ? 'flex-end' : 'flex-start';
+                box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:${bg}; color:${color}; align-self:${align}; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(m.message)}</div>`;
             });
         } else {
             box.innerHTML = `<div class="text-muted text-center mt-4">No messages yet. Say hello!</div>`;
@@ -218,9 +260,11 @@ const app = {
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `quest_id=eq.${questId}` }, payload => {
                 const msg = payload.new;
                 if (msg.sender_id === this.state.user?.id) return;
-                box.innerHTML += `<div class="msg received">${this.sanitize(msg.message)}</div>`;
+                box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:var(--white); color:var(--text); align-self:flex-start; font-size:14px; box-shadow:var(--shadow-sm);">${this.sanitize(msg.message)}</div>`;
                 box.scrollTop = box.scrollHeight;
             }).subscribe();
+            
+        lucide.createIcons();
     },
 
     async sendMessage(e) {
@@ -231,7 +275,7 @@ const app = {
         input.value = '';
 
         const box = document.getElementById('chat-messages');
-        box.innerHTML += `<div class="msg sent">${this.sanitize(text)}</div>`;
+        box.innerHTML += `<div style="max-width:80%; padding:12px 16px; border-radius:16px; background:var(--blue); color:white; align-self:flex-end; font-size:14px;">${this.sanitize(text)}</div>`;
         box.scrollTop = box.scrollHeight;
 
         await supabase.from('messages').insert([{
@@ -258,8 +302,6 @@ const app = {
     switchMarketTab(tab) {
         document.getElementById('market-products-container').style.display = tab === 'products' ? 'grid' : 'none';
         document.getElementById('market-videos-container').style.display = tab === 'videos' ? 'grid' : 'none';
-        document.getElementById('tab-products').classList.toggle('active', tab === 'products');
-        document.getElementById('tab-videos').classList.toggle('active', tab === 'videos');
         if (tab === 'videos') this.loadVideos();
         lucide.createIcons();
     },
@@ -307,7 +349,7 @@ const app = {
         const { data: products } = await supabase.from('products').select('*');
         const pContainer = document.getElementById('market-products-container');
         if (!products || products.length === 0) {
-            pContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;"><h4>No products yet</h4></div>`;
+            pContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><h4>No products yet</h4></div>`;
         } else {
             pContainer.innerHTML = products.map(p => `
                 <div class="quest-item">
@@ -316,6 +358,7 @@ const app = {
                 </div>
             `).join('');
         }
+        this.loadVideos();
         lucide.createIcons();
     },
 
@@ -324,7 +367,7 @@ const app = {
         const vContainer = document.getElementById('market-videos-container');
         
         if (!videos || videos.length === 0) {
-            vContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;"><h4>No videos yet</h4><p>Be the first shop to post!</p></div>`;
+            vContainer.innerHTML = `<div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><h4>No videos yet</h4><p>Be the first shop to post!</p></div>`;
         } else {
             vContainer.innerHTML = videos.map(v => `
                 <div style="background:var(--white); border-radius:16px; border:1px solid var(--border); overflow:hidden;">
@@ -344,7 +387,6 @@ const app = {
         const t = document.createElement('div');
         t.className = 'toast';
         t.textContent = msg;
-        Object.assign(t.style, { position: 'fixed', bottom: '30px', left: '50%', transform: 'translateX(-50%)', background: '#111827', color: '#fff', padding: '12px 24px', borderRadius: '30px', fontSize: '14px', fontWeight: '600', zIndex: '9999', animation: 'fadeIn 0.3s ease', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' });
         document.body.appendChild(t);
         setTimeout(() => t.remove(), 3000);
     }
