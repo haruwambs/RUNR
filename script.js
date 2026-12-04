@@ -254,12 +254,13 @@ const app = {
         const phone = '0970000000';
         const email = `${phone}@runr.zm`;
         const password = 'runr-dev-password';
+        const fallbackUser = { id: 'dev-user', name: 'Dev User', phone };
 
         if (!sbClient) {
-            this.state.user = { id: 'dev-user', name: 'Dev User', phone };
-            document.getElementById('profile-name').textContent = 'Dev User';
+            this.state.user = fallbackUser;
+            document.getElementById('profile-name').textContent = fallbackUser.name;
             document.getElementById('profile-phone').textContent = phone;
-            document.getElementById('userDisplay').textContent = 'Dev User';
+            document.getElementById('userDisplay').textContent = fallbackUser.name;
             this.showMainApp();
             return;
         }
@@ -267,26 +268,36 @@ const app = {
         this.toast('Logging in as Dev...');
         try {
             let { data, error } = await sbClient.auth.signInWithPassword({ email, password });
-            if (error && error.message.toLowerCase().includes('invalid login')) {
+
+            if (error) {
                 const up = await sbClient.auth.signUp({ email, password });
                 if (up.error) {
-                    this.state.user = { id: 'dev-user', name: 'Dev User', phone };
-                    document.getElementById('profile-name').textContent = 'Dev User';
+                    this.toast('Dev mode active: ' + up.error.message);
+                    this.state.user = fallbackUser;
+                    document.getElementById('profile-name').textContent = fallbackUser.name;
                     document.getElementById('profile-phone').textContent = phone;
-                    document.getElementById('userDisplay').textContent = 'Dev User';
+                    document.getElementById('userDisplay').textContent = fallbackUser.name;
                     this.showMainApp();
                     return;
                 }
                 data = up.data;
             }
+
             if (data?.user) {
                 await this.setUser(data.user);
             } else {
-                this.state.user = { id: 'dev-user', name: 'Dev User', phone };
+                this.state.user = fallbackUser;
+                document.getElementById('profile-name').textContent = fallbackUser.name;
+                document.getElementById('profile-phone').textContent = phone;
+                document.getElementById('userDisplay').textContent = fallbackUser.name;
             }
             this.showMainApp();
-        } catch {
-            this.state.user = { id: 'dev-user', name: 'Dev User', phone };
+        } catch (err) {
+            this.toast('Dev mode active: ' + (err?.message || 'offline'));
+            this.state.user = fallbackUser;
+            document.getElementById('profile-name').textContent = fallbackUser.name;
+            document.getElementById('profile-phone').textContent = phone;
+            document.getElementById('userDisplay').textContent = fallbackUser.name;
             this.showMainApp();
         }
     },
@@ -387,7 +398,7 @@ const app = {
             dropoff_location: dropoff
         };
 
-        if (sbClient) {
+        if (sbClient && this.state.user.id !== 'dev-user') {
             try {
                 const { data, error } = await sbClient.from('quests').insert([{
                     hirer_id: quest.hirer_id,
@@ -671,7 +682,7 @@ const app = {
         if (!this.state.localMessages[qid]) this.state.localMessages[qid] = [];
         this.state.localMessages[qid].push({ text, sent: true });
 
-        if (sbClient && !String(qid).startsWith('demo-')) {
+        if (sbClient && !String(qid).startsWith('demo-') && this.state.user.id !== 'dev-user') {
             try {
                 await sbClient.from('messages').insert([{
                     quest_id: qid,
@@ -690,7 +701,7 @@ const app = {
         const txn = document.getElementById('txn-id').value.trim();
         if (!txn) return this.toast('Enter Transaction ID');
 
-        if (sbClient) {
+        if (sbClient && this.state.user.id !== 'dev-user') {
             try {
                 const { error } = await sbClient.from('subscriptions').insert([{
                     user_id: this.state.user.id,
@@ -715,7 +726,7 @@ const app = {
         if (!title || Number.isNaN(price) || price <= 0) return this.toast('Enter valid title and price');
 
         const item = { id: `p-${Date.now()}`, title, price };
-        if (sbClient) {
+        if (sbClient && this.state.user.id !== 'dev-user') {
             try {
                 const { data, error } = await sbClient.from('products').insert([{
                     user_id: this.state.user.id,
@@ -784,7 +795,7 @@ const app = {
                 video_url: videoUrl
             };
 
-            if (sbClient) {
+            if (sbClient && this.state.user.id !== 'dev-user') {
                 const { error } = await sbClient.from('videos').insert([{
                     user_id: this.state.user.id,
                     title: videoEntry.title,
