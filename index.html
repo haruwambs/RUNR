@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>RUNR - Zambia's Errand App</title>
-    
+
     <!-- Fonts & Icons -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    
+
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    
+
     <!-- Styles -->
     <link rel="stylesheet" href="style.css">
 </head>
@@ -29,9 +29,9 @@
             <div class="auth-form-container">
                 <h2>Welcome to RUNR</h2>
                 <p class="text-muted mb-4">Log in or create an account to continue.</p>
-                
+
                 <!-- GOOGLE SIGN IN BUTTON -->
-                <button class="btn-primary" style="width:100%; background: #ffffff; color: #333; border: 1px solid #ddd; margin-bottom: 16px;" onclick="app.loginWithGoogle()">
+                <button type="button" class="btn-primary" style="width:100%; background: #ffffff; color: #333; border: 1px solid #ddd; margin-bottom: 16px;" onclick="app.loginWithGoogle()">
                     <svg style="width:20px; height:20px; margin-right:8px;" viewBox="0 0 24 24">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
                         <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -42,39 +42,42 @@
                 </button>
 
                 <div class="divider">OR</div>
-                
-                <button class="btn-outline" style="width:100%;" onclick="app.devLogin()">🛠️ Developer Login (Skip Verification)</button>
+
+                <button type="button" class="btn-outline" style="width:100%;" onclick="app.devLogin()">🛠️ Developer Login (Skip Verification)</button>
             </div>
         </div>
     </div>
 
+    <!-- SIDEBAR BACKDROP (Mobile) -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="app.closeSidebar()"></div>
+
     <!-- MAIN APP LAYOUT -->
     <div class="app-wrapper" id="main-app" style="display:none;">
-        
-        <!-- DESKTOP SIDEBAR -->
-        <aside class="sidebar">
+
+        <!-- DESKTOP / DRAWER SIDEBAR -->
+        <aside class="sidebar" id="main-sidebar">
             <div class="sidebar-brand" onclick="app.navigate('home')">
                 <h2>RUNR<span>⚡</span></h2>
                 <span class="brand-tag">errands made simple</span>
             </div>
             <nav class="sidebar-nav">
-                <button onclick="app.navigate('home')" id="side-home"><i data-lucide="home"></i> Home</button>
-                <button onclick="app.navigate('wallet')" id="side-wallet"><i data-lucide="wallet"></i> Wallet</button>
-                <button onclick="app.navigate('post')" id="side-post"><i data-lucide="plus-circle"></i> Post Quest</button>
-                <button onclick="app.navigate('messages')" id="side-messages"><i data-lucide="message-square"></i> Messages</button>
-                <button onclick="app.navigate('marketplace')" id="side-marketplace"><i data-lucide="store"></i> Marketplace</button>
-                <button onclick="app.navigate('profile')" id="side-profile"><i data-lucide="user"></i> Profile</button>
-                <button onclick="app.navigate('settings')" id="side-settings"><i data-lucide="settings"></i> Settings</button>
+                <button type="button" onclick="app.navigate('home')" id="side-home"><i data-lucide="home"></i> Home</button>
+                <button type="button" onclick="app.navigate('wallet')" id="side-wallet"><i data-lucide="wallet"></i> Wallet</button>
+                <button type="button" onclick="app.navigate('post')" id="side-post"><i data-lucide="plus-circle"></i> Post Quest</button>
+                <button type="button" onclick="app.navigate('messages')" id="side-messages"><i data-lucide="message-square"></i> Messages</button>
+                <button type="button" onclick="app.navigate('marketplace')" id="side-marketplace"><i data-lucide="store"></i> Marketplace</button>
+                <button type="button" onclick="app.navigate('profile')" id="side-profile"><i data-lucide="user"></i> Profile</button>
+                <button type="button" onclick="app.navigate('settings')" id="side-settings"><i data-lucide="settings"></i> Settings</button>
             </nav>
             <div class="sidebar-footer">
-                <button class="btn-outline" style="width:100%; border:none; text-align:left; color:var(--danger);" onclick="app.logout()"><i data-lucide="log-out"></i> Log Out</button>
+                <button type="button" class="btn-outline" style="width:100%; border:none; text-align:left; color:var(--danger);" onclick="app.logout()"><i data-lucide="log-out"></i> Log Out</button>
             </div>
         </aside>
 
         <!-- MAIN CONTENT -->
         <main class="main-content">
             <div class="top-bar">
-                <button class="hamburger" onclick="document.querySelector('.sidebar').classList.toggle('open')"><i data-lucide="menu"></i></button>
+                <button type="button" class="hamburger" onclick="app.toggleSidebar()" aria-label="Toggle Menu"><i data-lucide="menu"></i></button>
                 <div class="user-area">
                     <span id="userDisplay" class="text-muted">🔒 Not logged in</span>
                     <div class="avatar" onclick="app.navigate('profile')"><i data-lucide="user"></i></div>
@@ -82,18 +85,24 @@
             </div>
 
             <div class="page-container">
-                
+
                 <!-- 1. HOME -->
                 <section id="home" class="page active">
                     <header class="page-header">
-                        <div><h1>Good morning 👋</h1><p class="text-muted">What do you need done today?</p></div>
+                        <div>
+                            <h1 id="greeting-title">Good afternoon 👋</h1>
+                            <p class="text-muted">What do you need done today in Zambia?</p>
+                        </div>
                     </header>
+
                     <div class="search-bar">
                         <i data-lucide="search" class="text-muted"></i>
-                        <input type="text" placeholder="Search for quests, shops, or items...">
+                        <input type="text" id="quest-search-input" placeholder="Search quests, pickup/drop-off, or price..." oninput="app.filterQuests()">
+                        <button type="button" id="clear-filter-btn" class="filter-chip" style="display:none;" onclick="app.clearQuestFilter()">Reset</button>
                     </div>
+
                     <div class="service-grid">
-                        <div class="service-card lite" onclick="app.navigate('post')">
+                        <div class="service-card lite" onclick="app.selectServiceFilter('lite')">
                             <div class="service-content">
                                 <h2>RUNR LITE</h2>
                                 <p>For small errands & bags</p>
@@ -104,7 +113,7 @@
                             </div>
                             <i data-lucide="bike" class="service-icon"></i>
                         </div>
-                        <div class="service-card driver" onclick="app.navigate('post')">
+                        <div class="service-card driver" onclick="app.selectServiceFilter('driver')">
                             <div class="service-content">
                                 <h2>RUNR DRIVER</h2>
                                 <p>For big items & furniture</p>
@@ -116,9 +125,12 @@
                             <i data-lucide="car" class="service-icon"></i>
                         </div>
                     </div>
+
                     <div class="section-title">
-                        <h3>Live Quests</h3>
+                        <h3 id="quest-section-heading">Live Quests</h3>
+                        <button type="button" class="btn-outline" style="padding:8px 14px; font-size:13px;" onclick="app.navigate('post')">+ Post Quest</button>
                     </div>
+
                     <div id="quest-list-container" class="quest-grid">
                         <div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px;"><i data-lucide="clipboard-list"></i><h4>Loading quests...</h4></div>
                     </div>
@@ -126,63 +138,58 @@
 
                 <!-- 2. WALLET -->
                 <section id="wallet" class="page">
-                    <header class="page-header"><h1>Wallet</h1></header>
+                    <header class="page-header">
+                        <h1>Wallet</h1>
+                        <button type="button" class="btn-primary" style="width:auto; padding:10px 16px; font-size:14px;" onclick="app.simulateTopUp()"><i data-lucide="plus"></i> Top Up K100</button>
+                    </header>
                     <div class="wallet-card">
                         <p class="text-muted">Available Balance</p>
-                        <h1 class="wallet-balance">K1,250</h1>
+                        <h1 class="wallet-balance" id="wallet-balance-display">K1,250</h1>
                         <div class="float-model">
                             <div class="float-text"><i data-lucide="zap"></i> Float Model • RUNR Pays First</div>
-                            <div class="toggle-switch on"></div>
+                            <button type="button" class="toggle-switch on" id="float-toggle" onclick="app.toggleFloat()" aria-label="Toggle Float Model"></button>
                         </div>
                     </div>
                     <div class="stats-grid">
-                        <div class="stat-card"><h3>K750</h3><p>EARNED THIS WEEK</p></div>
-                        <div class="stat-card"><h3>K200</h3><p>EARNED TODAY</p></div>
-                        <div class="stat-card"><h3>12</h3><p>QUESTS DONE</p></div>
+                        <div class="stat-card"><h3 id="stat-week">K750</h3><p>EARNED THIS WEEK</p></div>
+                        <div class="stat-card"><h3 id="stat-today">K200</h3><p>EARNED TODAY</p></div>
+                        <div class="stat-card"><h3 id="stat-done">12</h3><p>QUESTS DONE</p></div>
                     </div>
                     <h3 class="section-heading">Recent Transactions</h3>
-                    <div class="wallet-card list-card" style="padding:0 16px;">
-                        <div class="transaction-item" style="display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--border);">
-                            <div class="trans-icon" style="background:var(--green-light); color:var(--green); padding:10px; border-radius:10px;"><i data-lucide="shopping-bag"></i></div>
-                            <div style="flex:1;"><h4 style="font-size:13px;">Payout from Shoprite quest</h4><p style="font-size:11px; color:var(--text-muted);">Today • 14:32</p></div>
-                            <div style="font-size:14px; font-weight:800; color:var(--green);">+K150</div>
-                        </div>
-                        <div class="transaction-item" style="display:flex; align-items:center; gap:12px; padding:12px 0;">
-                            <div class="trans-icon" style="background:var(--blue-light); color:var(--blue); padding:10px; border-radius:10px;"><i data-lucide="credit-card"></i></div>
-                            <div style="flex:1;"><h4 style="font-size:13px;">Float used</h4><p style="font-size:11px; color:var(--text-muted);">Today • 12:10</p></div>
-                            <div style="font-size:14px; font-weight:800;">-K200</div>
-                        </div>
-                    </div>
+                    <div class="wallet-card list-card" id="transactions-list" style="padding:0 16px;"></div>
                 </section>
 
                 <!-- 3. POST QUEST -->
                 <section id="post" class="page">
                     <header class="page-header"><h1>Post a Quest</h1></header>
-                    <form onsubmit="app.postQuest(event)" style="max-width:600px;">
+                    <form id="post-quest-form" onsubmit="app.postQuest(event)" style="max-width:600px;">
                         <h3 class="section-heading">How big is it?</h3>
-                        <div class="size-options">
-                            <div class="route-box active" onclick="app.selectSize(this)">
+                        <div class="size-options" id="size-options">
+                            <div class="route-box active" data-service="lite" onclick="app.selectSize(this)">
                                 <div class="size-icon green"><i data-lucide="package"></i></div>
                                 <div class="size-info"><h4>Small • fits in bag</h4><p>RUNR LITE</p></div>
                                 <i data-lucide="check-circle" class="check-icon"></i>
                             </div>
-                            <div class="route-box" onclick="app.selectSize(this)">
+                            <div class="route-box" data-service="driver" onclick="app.selectSize(this)">
                                 <div class="size-icon blue"><i data-lucide="car"></i></div>
                                 <div class="size-info"><h4>Big • needs car</h4><p>RUNR DRIVER</p></div>
                             </div>
                         </div>
-                        <h3 class="section-heading">Route details</h3>
+
+                        <h3 class="section-heading">Quest details</h3>
                         <div class="route-inputs">
-                            <div class="route-box"><div class="route-dot green"></div><input type="text" name="pickup" placeholder="Pickup location" required></div>
-                            <div class="route-box"><div class="route-dot blue"></div><input type="text" name="dropoff" placeholder="Drop-off location" required></div>
+                            <div class="route-box"><input type="text" name="title" placeholder="What needs doing? (e.g. Grocery pickup)" required></div>
+                            <div class="route-box"><div class="route-dot green"></div><input type="text" name="pickup" placeholder="Pickup location (e.g. Cairo Rd, Lusaka)" required></div>
+                            <div class="route-box"><div class="route-dot blue"></div><input type="text" name="dropoff" placeholder="Drop-off location (e.g. Kabulonga)" required></div>
                         </div>
+
                         <h3 class="section-heading">Price</h3>
                         <div class="wallet-card" style="padding:16px;">
-                            <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:13px; color:var(--text-muted);"><span>App Suggested Price</span><span>K45</span></div>
+                            <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:13px; color:var(--text-muted);"><span>App Suggested Price</span><span id="suggested-price">K45</span></div>
                             <div style="display:flex; justify-content:space-between; font-weight:800; font-size:14px;"><span>Your Offer</span><span>Enter below</span></div>
                         </div>
                         <div style="margin-bottom:24px;">
-                            <input type="number" name="price" placeholder="e.g. K45" min="10" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); background:var(--white); font-size:16px; font-weight:700;">
+                            <input type="number" name="price" id="quest-price-input" placeholder="e.g. 45" min="10" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); background:var(--white); font-size:16px; font-weight:700; color:var(--text);">
                         </div>
                         <button type="submit" class="btn-primary" style="width:100%;"><i data-lucide="zap"></i> Post Quest</button>
                     </form>
@@ -190,7 +197,10 @@
 
                 <!-- 4. PROFILE -->
                 <section id="profile" class="page">
-                    <header class="page-header"><h1>My Profile</h1></header>
+                    <header class="page-header">
+                        <h1>My Profile</h1>
+                        <button type="button" class="btn-outline" style="padding:10px 16px; font-size:14px;" onclick="app.editPhone()">Edit Phone</button>
+                    </header>
                     <div class="profile-layout">
                         <div class="profile-card-main">
                             <div class="avatar xl" style="margin:0 auto 16px;" id="profile-avatar"><i data-lucide="user"></i></div>
@@ -199,7 +209,7 @@
                         </div>
                         <div class="stats-grid" style="margin-bottom:0;">
                             <div class="stat-card"><h3>★ 5.0</h3><p>RATING</p></div>
-                            <div class="stat-card"><h3>0</h3><p>QUESTS</p></div>
+                            <div class="stat-card"><h3 id="profile-quest-count">0</h3><p>QUESTS</p></div>
                             <div class="stat-card"><h3>Bronze</h3><p>LEVEL</p></div>
                         </div>
                     </div>
@@ -209,7 +219,7 @@
                             <h3>Upgrade to Pro</h3>
                             <p class="text-muted">K2.50 / week. Unlimited quests & priority matching.</p>
                         </div>
-                        <button class="btn-primary" style="width:auto;" onclick="app.openPaymentModal()">Pay via MoMo</button>
+                        <button type="button" class="btn-primary" style="width:auto;" onclick="app.openPaymentModal()">Pay via MoMo</button>
                     </div>
                 </section>
 
@@ -217,11 +227,14 @@
                 <section id="marketplace" class="page">
                     <header class="page-header">
                         <h1>Marketplace</h1>
-                        <button class="btn-primary" style="width:auto; padding:10px 16px;" onclick="app.openVideoUpload()"><i data-lucide="plus"></i> Post Video</button>
+                        <div class="flex-row" style="gap:8px;">
+                            <button type="button" class="btn-outline" style="padding:10px 14px; font-size:14px;" onclick="app.openProductModal()"><i data-lucide="tag"></i> Add Item</button>
+                            <button type="button" class="btn-primary" style="width:auto; padding:10px 16px; font-size:14px;" onclick="app.openVideoUpload()"><i data-lucide="plus"></i> Post Video</button>
+                        </div>
                     </header>
                     <div style="display:flex; gap:12px; margin-bottom:24px;">
-                        <button class="btn-primary" style="flex:1;" onclick="app.switchMarketTab('products')">Products</button>
-                        <button class="btn-outline" style="flex:1;" onclick="app.switchMarketTab('videos')">Shop Videos</button>
+                        <button type="button" class="btn-primary" id="tab-products" style="flex:1;" onclick="app.switchMarketTab('products')">Products</button>
+                        <button type="button" class="btn-outline" id="tab-videos" style="flex:1;" onclick="app.switchMarketTab('videos')">Shop Videos</button>
                     </div>
                     <div id="market-products-container" class="quest-grid"></div>
                     <div id="market-videos-container" class="quest-grid" style="display:none;"></div>
@@ -229,9 +242,29 @@
 
                 <!-- 6. MESSAGES -->
                 <section id="messages" class="page">
-                    <header class="page-header"><h1>Messages</h1></header>
-                    <div class="empty-state" style="text-align:center; padding:40px; border:1px dashed var(--border); border-radius:16px;">
-                        <i data-lucide="message-square"></i><h4>No active chats</h4><p class="text-muted">Accept a quest to start chatting.</p>
+                    <header class="page-header">
+                        <div class="flex-row" style="gap:12px;">
+                            <button type="button" class="icon-btn" id="back-to-inbox-btn" style="display:none;" onclick="app.showInbox()"><i data-lucide="chevron-left"></i></button>
+                            <h1 id="messages-title">Messages</h1>
+                        </div>
+                    </header>
+
+                    <div id="chat-inbox-view">
+                        <div id="chat-threads-list" class="quest-grid">
+                            <div class="empty-state" style="grid-column: 1/-1; text-align:center; padding:40px; border:1px dashed var(--border); border-radius:16px;">
+                                <i data-lucide="message-square"></i><h4>No active chats</h4><p class="text-muted">Tap any quest on Home to start chatting.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="chat-room-view" style="display:none;">
+                        <div class="wallet-card" style="padding:0; max-width:600px; overflow:hidden;">
+                            <div id="chat-messages" style="height:400px; padding:16px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; background:var(--bg);"></div>
+                            <form class="chat-input" onsubmit="app.sendMessage(event)" style="display:flex; gap:8px; padding:12px; border-top:1px solid var(--border); background:var(--white);">
+                                <input type="text" id="chat-input-field" placeholder="Type a message..." required style="flex:1; padding:12px 16px; border-radius:20px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);">
+                                <button type="submit" class="btn-primary" style="padding:12px; border-radius:50%; width:44px; height:44px;"><i data-lucide="send"></i></button>
+                            </form>
+                        </div>
                     </div>
                 </section>
 
@@ -261,7 +294,7 @@
                             <p class="font-bold mt-2">Wambulawae Daniel</p>
                             <p class="text-muted mt-2"><i data-lucide="mail" class="icon-sm"></i> wambsharu0@gmail.com</p>
                             <p class="text-muted mt-2"><i data-lucide="phone" class="icon-sm"></i> 0573373146</p>
-                            <a href="https://www.facebook.com/profile.php?id=61597032868282" target="_blank" class="text-blue mt-2 block" style="text-decoration:none; color:var(--blue); font-weight:700;">Visit Facebook Page</a>
+                            <a href="https://www.facebook.com/profile.php?id=61597032868282" target="_blank" rel="noopener noreferrer" class="text-blue mt-2 block" style="text-decoration:none; color:var(--blue); font-weight:700;">Visit Facebook Page</a>
                         </div>
                     </div>
                 </section>
@@ -271,40 +304,58 @@
 
         <!-- MOBILE BOTTOM NAV -->
         <nav class="mobile-nav">
-            <button class="nav-item active" id="nav-home" onclick="app.navigate('home')"><i data-lucide="home"></i><span>Home</span></button>
-            <button class="nav-item" id="nav-wallet" onclick="app.navigate('wallet')"><i data-lucide="wallet"></i><span>Wallet</span></button>
-            <button class="nav-item center-fab" onclick="app.navigate('post')"><div class="fab"><i data-lucide="plus"></i></div></button>
-            <button class="nav-item" id="nav-messages" onclick="app.navigate('messages')"><i data-lucide="message-square"></i><span>Chat</span></button>
-            <button class="nav-item" id="nav-profile" onclick="app.navigate('profile')"><i data-lucide="user"></i><span>Profile</span></button>
+            <button type="button" class="nav-item active" id="nav-home" onclick="app.navigate('home')"><i data-lucide="home"></i><span>Home</span></button>
+            <button type="button" class="nav-item" id="nav-wallet" onclick="app.navigate('wallet')"><i data-lucide="wallet"></i><span>Wallet</span></button>
+            <button type="button" class="nav-item center-fab" onclick="app.navigate('post')" aria-label="Post Quest"><div class="fab"><i data-lucide="plus"></i></div></button>
+            <button type="button" class="nav-item" id="nav-messages" onclick="app.navigate('messages')"><i data-lucide="message-square"></i><span>Chat</span></button>
+            <button type="button" class="nav-item" id="nav-profile" onclick="app.navigate('profile')"><i data-lucide="user"></i><span>Profile</span></button>
         </nav>
     </div>
 
     <!-- MODALS -->
-    <div id="payment-modal" class="modal">
+    <div id="payment-modal" class="modal" onclick="app.backdropClose(event, 'payment-modal')">
         <div class="modal-content">
             <h2>Upgrade to Pro</h2>
             <p class="text-muted mt-2" style="font-size:13px;">Send <strong>K2.50</strong> to MoMo <strong>0573373146</strong> and enter your Txn ID.</p>
-            <div style="margin-top:16px;"><input type="text" id="txn-id" style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none;" placeholder="Transaction ID"></div>
+            <div style="margin-top:16px;"><input type="text" id="txn-id" style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);" placeholder="Transaction ID"></div>
             <div style="display:flex; gap:12px; margin-top:24px;">
-                <button class="btn-outline" style="flex:1;" onclick="app.closePaymentModal()">Cancel</button>
-                <button class="btn-primary" style="flex:1;" onclick="app.submitPayment()">Verify</button>
+                <button type="button" class="btn-outline" style="flex:1;" onclick="app.closePaymentModal()">Cancel</button>
+                <button type="button" class="btn-primary" style="flex:1;" onclick="app.submitPayment()">Verify</button>
             </div>
         </div>
     </div>
 
-    <div id="video-upload-modal" class="modal">
+    <div id="product-modal" class="modal" onclick="app.backdropClose(event, 'product-modal')">
+        <div class="modal-content">
+            <h2>List a Product</h2>
+            <form onsubmit="app.submitProduct(event)">
+                <div style="margin-top:16px; margin-bottom:12px;">
+                    <input type="text" name="title" placeholder="Product name (e.g. Fresh Maize Meal 25kg)" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);">
+                </div>
+                <div style="margin-bottom:12px;">
+                    <input type="number" name="price" placeholder="Price (K)" min="1" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);">
+                </div>
+                <div style="display:flex; gap:12px; margin-top:24px;">
+                    <button type="button" class="btn-outline" style="flex:1;" onclick="app.closeProductModal()">Cancel</button>
+                    <button type="submit" class="btn-primary" style="flex:1;">Publish</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="video-upload-modal" class="modal" onclick="app.backdropClose(event, 'video-upload-modal')">
         <div class="modal-content">
             <h2>Post a Shop Video</h2>
             <form onsubmit="app.submitVideo(event)">
-                <div style="margin-top:16px; margin-bottom:12px;"><input type="text" name="title" placeholder="Title" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none;"></div>
-                <div style="margin-bottom:12px;"><input type="number" name="price" placeholder="Price (K)" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none;"></div>
+                <div style="margin-top:16px; margin-bottom:12px;"><input type="text" name="title" placeholder="Title" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);"></div>
+                <div style="margin-bottom:12px;"><input type="number" name="price" placeholder="Price (K)" min="1" required style="width:100%; padding:16px; border-radius:12px; border:1px solid var(--border); outline:none; background:var(--bg); color:var(--text);"></div>
                 <div class="upload-box" onclick="document.getElementById('video-file').click()">
-                    <i data-lucide="video"></i><span>Select Video File</span>
-                    <input type="file" id="video-file" name="video_file" accept="video/*" style="display:none;" required>
+                    <i data-lucide="video"></i><span id="video-file-label">Select Video File (Max 50MB)</span>
+                    <input type="file" id="video-file" name="video_file" accept="video/*" style="display:none;" onchange="app.updateVideoFileLabel(this)" required>
                 </div>
                 <div style="display:flex; gap:12px; margin-top:24px;">
                     <button type="button" class="btn-outline" style="flex:1;" onclick="app.closeVideoUpload()">Cancel</button>
-                    <button type="submit" class="btn-primary" style="flex:1;">Post Video</button>
+                    <button type="submit" class="btn-primary" id="video-submit-btn" style="flex:1;">Post Video</button>
                 </div>
             </form>
         </div>
